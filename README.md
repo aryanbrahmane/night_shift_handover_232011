@@ -1,8 +1,6 @@
-RECEIPT_PLACEHOLDER_PASTE_ON_LINE_1
+DGP1.eyJ2IjoxLCJyIjoiMjMyMDExIiwibiI6IkFyeWFuIEJyYWhtYW5lIiwicyI6MTc5NzIyODA5MjcxNiwiYSI6eyJhMSI6IjI3MzI2OSIsImEyIjoiNzE0NzYuMzUiLCJhMyI6IjE4IiwiYTQiOiI0Mi4wOSIsImE1IjoiTUgzNTY2LTEsTUg0NjMzLTIsTUg3MDc4LTMsTUg3OTAxLTMiLCJhNiI6IjcxNDc3LjI2IiwiYTciOiIxNCJ9LCJ0Ijp7ImExIjpbNTIzMTQzNiw1MjMyODAzXSwiYTIiOls1MjQ1MDk3LDUyNDUwOTddLCJhMyI6WzUyNjAzNTgsNTI2MDM1OF0sImE0IjpbNTI2ODYzMyw1MjY4NjMzXSwiYTUiOls1MjkzODg2LDUyOTM4ODZdLCJhNiI6WzcyMzI5NzMsNzIzMjk3M10sImE3IjpbNzIzOTU4Miw3MjM5NzU4XX0sImNyIjo1NTcwNzU2LCJnIjo3MjQyNjkxfQ.1afznct
 
 # Night Shift Handover — Telecom NOC Streaming Pipeline & Console
-
-> **Note:** Replace Line 1 (`RECEIPT_PLACEHOLDER_PASTE_ON_LINE_1`) with your generated assessment receipt before submission.
 
 A streaming, multi-worker telecom KPI pipeline and Network Operations Console built for the 48-hour mobile network handover dataset (`480` cells across `160` sites, `576` five-minute intervals).
 

@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -36,6 +36,10 @@ class RecomputeRequest(BaseModel):
     sleeping_min_day1_baseline_bytes: Optional[int] = Field(default=None, ge=0)
     sleeping_max_day2_traffic_bytes: Optional[int] = Field(default=None, ge=0)
     persist: bool = True
+
+
+class UploadDatasetRequest(BaseModel):
+    files: Dict[str, str]
 
 
 class PipelineStore:
@@ -279,6 +283,39 @@ def create_app(
             "config": new_res["config"],
         }
 
+    @app.post("/api/upload-dataset")
+    def upload_dataset(payload: UploadDatasetRequest) -> Dict[str, Any]:
+        """Allow hosted deployments (e.g. Render, where CSVs are not in Git) to initialize from uploaded CSVs."""
+        allowed = {"cells.csv", "maintenance.csv", "kpi_5min.csv", "kpi_late.csv"}
+        data_dir.mkdir(parents=True, exist_ok=True)
+        saved: List[str] = []
+        for raw_name, content in payload.files.items():
+            fname = Path(raw_name).name
+            if fname not in allowed:
+                continue
+            (data_dir / fname).write_text(content, encoding="utf-8")
+            saved.append(fname)
+
+        for req_name in ("cells.csv", "maintenance.csv", "kpi_5min.csv"):
+            if not (data_dir / req_name).exists():
+                raise HTTPException(status_code=400, detail=f"Missing required file: {req_name}")
+
+        res = run_pipeline(data_dir=data_dir, output_dir=output_dir, write_artifacts=True)
+        if (data_dir / "kpi_late.csv").exists():
+            res = apply_change_request(
+                late_csv_path=data_dir / "kpi_late.csv",
+                min_incident_intervals=3,
+                data_dir=data_dir,
+                output_dir=output_dir,
+                write_artifacts=True,
+            )
+        store.set_result(res)
+        return {"status": "initialized", "saved_files": saved, "answers": res["answers"]}
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> Response:
+        return Response(status_code=204)
+
     @app.get("/api/export/handover")
     def export_handover_note() -> JSONResponse:
         res = store.get()
@@ -321,7 +358,10 @@ def create_app(
             candidate = FRONTEND_DIST / full_path
             if full_path and candidate.is_file():
                 return FileResponse(str(candidate))
-            return FileResponse(str(FRONTEND_DIST / "index.html"))
+            return FileResponse(
+                str(FRONTEND_DIST / "index.html"),
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+            )
 
     return app
 

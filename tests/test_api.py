@@ -85,3 +85,26 @@ def test_api_endpoints_and_recompute(tmp_path: Path) -> None:
     r_recomp = client.post("/api/recompute", json={"min_incident_intervals": 3, "persist": False})
     assert r_recomp.status_code == 200
     assert r_recomp.json()["answers"]["A3_unplanned_incidents"] == 0
+
+    r_fav = client.get("/favicon.ico")
+    assert r_fav.status_code == 204
+
+    # Test upload-dataset endpoint on an empty app instance
+    empty_out = tmp_path / "empty_out"
+    empty_data = tmp_path / "empty_data"
+    up_app = create_app(data_dir=empty_data, output_dir=empty_out)
+    up_client = TestClient(up_app)
+    assert up_client.get("/api/summary").status_code == 503
+    r_up = up_client.post(
+        "/api/upload-dataset",
+        json={
+            "files": {
+                "cells.csv": (data_dir / "cells.csv").read_text(encoding="utf-8"),
+                "maintenance.csv": (data_dir / "maintenance.csv").read_text(encoding="utf-8"),
+                "kpi_5min.csv": (data_dir / "kpi_5min.csv").read_text(encoding="utf-8"),
+            }
+        },
+    )
+    assert r_up.status_code == 200
+    assert r_up.json()["answers"]["A1_clean_readings"] == 6
+    assert up_client.get("/api/summary").status_code == 200

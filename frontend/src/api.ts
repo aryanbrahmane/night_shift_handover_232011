@@ -30,4 +30,10 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(overrides),
     }),
+  uploadDataset: (files: Record<string, string>) =>
+    fetchJson<{ status: string; saved_files: string[] }>("/api/upload-dataset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ files }),
+    }),
 };
