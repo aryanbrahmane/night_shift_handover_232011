@@ -2,6 +2,8 @@ DGP1.eyJ2IjoxLCJyIjoiMjMyMDExIiwibiI6IkFyeWFuIEJyYWhtYW5lIiwicyI6MTc5NzIyODA5Mjc
 
 # Night Shift Handover — Telecom NOC Streaming Pipeline & Console
 
+**Live Console:** https://night-shift-handover-ztno.onrender.com/
+
 A streaming, multi-worker telecom KPI pipeline and Network Operations Console built for the 48-hour mobile network handover dataset (`480` cells across `160` sites, `576` five-minute intervals).
 
 ---
