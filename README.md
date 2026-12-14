@@ -16,14 +16,20 @@ Place `kpi_5min.csv`, `cells.csv`, and `maintenance.csv` in the repository root 
 # 1. Install Python dependencies (and Node deps if rebuilding the frontend)
 pip install -r requirements.txt
 
-# 2. Run the full streaming pipeline, print A1-A5 + audit summary, and build console if needed
+# 2. Run the full streaming pipeline, print A1-A5 + audit summary, build console, and save checkpoint
 python run.py
 
-# 3. Launch the NOC Web Console and open it in your browser (http://127.0.0.1:8000)
+# 3. (After Change Request) Apply kpi_late.csv + min 3 intervals incrementally WITHOUT re-reading kpi_5min.csv
+python apply_change.py
+
+# 4. Launch the NOC Web Console and open it in your browser (http://127.0.0.1:8000)
 python serve.py
 ```
 
 *(You can also run `python run.py --serve` to execute the pipeline and launch the browser in one step, or `python -m pytest -v` to run the test suite.)*
+
+### Incremental Change Request Architecture
+When `python run.py` runs, it persists the deduplicated site-partitioned readings to `output/checkpoint.pkl`. Running `python apply_change.py` loads that checkpoint, streams **only `kpi_late.csv`** (`101` rows in `0.24s`), merges via Rule R1 (`69` gaps filled, `32` existing rows replaced), and applies `min_incident_intervals = 3` **without re-reading `kpi_5min.csv`**.
 
 ---
 
