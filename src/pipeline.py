@@ -1,14 +1,17 @@
-"""End-to-end pipeline orchestrator, artifact generator, and CLI."""
+"""End-to-end pipeline orchestrator, incremental checkpointing, and CLI."""
 
 from __future__ import annotations
 
 import argparse
+import copy
 import json
+import pickle
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .analytics import (
+    ReadingTuple,
     compute_cell_traffic_volumes,
     deduplicate_readings,
     interval_idx_to_iso,
@@ -17,7 +20,7 @@ from .analytics import (
     parse_csv_line,
 )
 from .config import AppConfig, load_config
-from .ingestion import run_streaming_ingestion
+from .ingestion import apply_late_feed_incremental, run_streaming_ingestion
 from .models import SiteIncident, SleepingCellReport
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -228,31 +231,7 @@ def aggregate_worker_results(
     }
 
 
-def run_pipeline(
-    data_dir: Path | str = ROOT_DIR,
-    output_dir: Path | str = ROOT_DIR / "output",
-    config: Optional[AppConfig] = None,
-    num_workers: Optional[int] = None,
-    write_artifacts: bool = True,
-) -> Dict[str, Any]:
-    """Execute the full streaming pipeline and optionally write JSON artifacts."""
-    cfg = config or load_config()
-    d_dir = Path(data_dir)
-    cells_meta = load_cells(d_dir / "cells.csv")
-    maint_by_site = load_maintenance(
-        d_dir / "maintenance.csv",
-        tz_offset_minutes=cfg.rules.maintenance_tz_offset_minutes,
-    )
-
-    ingestion_out = run_streaming_ingestion(
-        kpi_path=d_dir / "kpi_5min.csv",
-        cells_meta=cells_meta,
-        maint_by_site=maint_by_site,
-        config=cfg,
-        num_workers=num_workers,
-    )
-    result = aggregate_worker_results(ingestion_out, cfg)
-
+def _attach_maintenance_windows(result: Dict[str, Any], maint_by_site: Dict[str, Any]) -> None:
     result["maintenance_windows"] = [
         {
             "ticket": mw.ticket,
@@ -267,6 +246,51 @@ def run_pipeline(
         for mw in mws
     ]
 
+
+def run_pipeline(
+    data_dir: Path | str = ROOT_DIR,
+    output_dir: Path | str = ROOT_DIR / "output",
+    config: Optional[AppConfig] = None,
+    num_workers: Optional[int] = None,
+    write_artifacts: bool = True,
+    save_checkpoint: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """Execute the full streaming pipeline and optionally write JSON artifacts + checkpoint."""
+    cfg = config or load_config()
+    d_dir = Path(data_dir)
+    cells_meta = load_cells(d_dir / "cells.csv")
+    maint_by_site = load_maintenance(
+        d_dir / "maintenance.csv",
+        tz_offset_minutes=cfg.rules.maintenance_tz_offset_minutes,
+    )
+
+    want_ckpt = write_artifacts if save_checkpoint is None else save_checkpoint
+    ingestion_out = run_streaming_ingestion(
+        kpi_path=d_dir / "kpi_5min.csv",
+        cells_meta=cells_meta,
+        maint_by_site=maint_by_site,
+        config=cfg,
+        num_workers=num_workers,
+        include_clean_state=want_ckpt,
+    )
+    result = aggregate_worker_results(ingestion_out, cfg)
+    _attach_maintenance_windows(result, maint_by_site)
+
+    if want_ckpt:
+        clean_by_site: Dict[str, Dict[tuple, ReadingTuple]] = {}
+        for wr in ingestion_out["worker_results"]:  # type: ignore[attr-defined]
+            if "clean_by_site" in wr:
+                clean_by_site.update(wr["clean_by_site"])
+        out = Path(output_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        ckpt_payload = {
+            "baseline_raw_rows": result["telemetry"]["raw_rows"],
+            "baseline_answers": copy.deepcopy(result["answers"]),
+            "clean_by_site": clean_by_site,
+        }
+        with (out / "checkpoint.pkl").open("wb") as fh:
+            pickle.dump(ckpt_payload, fh, protocol=pickle.HIGHEST_PROTOCOL)
+
     if write_artifacts:
         out = Path(output_dir)
         out.mkdir(parents=True, exist_ok=True)
@@ -276,12 +300,109 @@ def run_pipeline(
     return result
 
 
+def apply_change_request(
+    late_csv_path: Path | str | None = None,
+    min_incident_intervals: int = 3,
+    data_dir: Path | str = ROOT_DIR,
+    output_dir: Path | str = ROOT_DIR / "output",
+    config: Optional[AppConfig] = None,
+    write_artifacts: bool = True,
+) -> Dict[str, Any]:
+    """Apply the Change Request incrementally WITHOUT re-reading kpi_5min.csv.
+
+    1. Loads saved baseline clean readings from output/checkpoint.pkl.
+    2. Streams ONLY kpi_late.csv line-by-line and merges via Rule R1.
+    3. Applies the updated min_incident_intervals rule (default 3) and computes A6 & A7.
+    """
+    d_dir = Path(data_dir)
+    out = Path(output_dir)
+    late_file = Path(late_csv_path) if late_csv_path else (d_dir / "kpi_late.csv")
+    if not late_file.exists():
+        raise FileNotFoundError(f"Late feed CSV not found: {late_file}")
+
+    ckpt_path = out / "checkpoint.pkl"
+    if not ckpt_path.exists():
+        # Build initial checkpoint once if missing
+        run_pipeline(data_dir=d_dir, output_dir=out, config=config, write_artifacts=True, save_checkpoint=True)
+
+    with ckpt_path.open("rb") as fh:
+        ckpt = pickle.load(fh)
+
+    cfg = copy.deepcopy(config or load_config())
+    cfg.rules.min_incident_intervals = min_incident_intervals
+
+    cells_meta = load_cells(d_dir / "cells.csv")
+    maint_by_site = load_maintenance(
+        d_dir / "maintenance.csv",
+        tz_offset_minutes=cfg.rules.maintenance_tz_offset_minutes,
+    )
+
+    clean_by_site: Dict[str, Dict[tuple, ReadingTuple]] = ckpt["clean_by_site"]
+    baseline_answers: Dict[str, Any] = ckpt["baseline_answers"]
+
+    inc_out = apply_late_feed_incremental(
+        late_kpi_path=late_file,
+        clean_by_site=clean_by_site,
+        baseline_raw_rows=ckpt["baseline_raw_rows"],
+        cells_meta=cells_meta,
+        maint_by_site=maint_by_site,
+        config=cfg,
+    )
+
+    result = aggregate_worker_results(inc_out, cfg)
+    _attach_maintenance_windows(result, maint_by_site)
+
+    # Preserve baseline A1-A5 and populate A6 & A7 after the change
+    updated_traffic_gb = result["answers"]["A2_total_traffic_gb"]
+    updated_unplanned = result["answers"]["A3_unplanned_incidents"]
+    updated_clean = result["answers"]["A1_clean_readings"]
+    updated_prb = result["answers"]["A4_mean_prb_pct"]
+    updated_sleeping = result["answers"]["A5_sleeping_cells"]
+
+    result["answers"] = {
+        **baseline_answers,
+        "A6_total_traffic_gb": updated_traffic_gb,
+        "A7_unplanned_incidents": updated_unplanned,
+    }
+    late_stats = inc_out["late_stats"]
+    result["change_request"] = {
+        "applied": True,
+        **late_stats,
+        "new_min_incident_intervals": min_incident_intervals,
+        "elapsed_seconds": inc_out["elapsed_seconds"],
+        "baseline_A2_traffic_gb": baseline_answers["A2_total_traffic_gb"],
+        "baseline_A3_unplanned_incidents": baseline_answers["A3_unplanned_incidents"],
+        "updated_clean_readings": updated_clean,
+        "updated_traffic_gb": updated_traffic_gb,
+        "updated_unplanned_incidents": updated_unplanned,
+        "updated_mean_prb_pct": updated_prb,
+        "updated_sleeping_cells": updated_sleeping,
+    }
+
+    if write_artifacts:
+        out.mkdir(parents=True, exist_ok=True)
+        with (out / "pipeline_result.json").open("w", encoding="utf-8") as fh:
+            json.dump(result, fh)
+        with (out / "checkpoint_after_change.pkl").open("wb") as fh:
+            pickle.dump(
+                {
+                    "baseline_raw_rows": result["telemetry"]["raw_rows"],
+                    "baseline_answers": result["answers"],
+                    "clean_by_site": clean_by_site,
+                },
+                fh,
+                protocol=pickle.HIGHEST_PROTOCOL,
+            )
+
+    return result
+
+
 def extract_cell_series(
     cell_id: str,
     data_dir: Path | str = ROOT_DIR,
     config: Optional[AppConfig] = None,
 ) -> Dict[str, Any]:
-    """Stream-filter kpi_5min.csv for a single cell's 48-hour series (for UI drilldown)."""
+    """Stream-filter KPI CSV(s) for a single cell's 48-hour series (for UI drilldown)."""
     cfg = config or load_config()
     d_dir = Path(data_dir)
     cells_meta = load_cells(d_dir / "cells.csv")
@@ -296,13 +417,17 @@ def extract_cell_series(
     needle = f",{cell_id},"
 
     raw_readings = []
-    with (d_dir / "kpi_5min.csv").open("r", encoding="utf-8", buffering=1024 * 1024) as fh:
-        fh.readline()
-        for line in fh:
-            if needle in line:
-                rec = parse_csv_line(line, feed_start_epoch, interval_sec)
-                if rec[2] == cell_id:
-                    raw_readings.append(rec)
+    for fname in ("kpi_5min.csv", "kpi_late.csv"):
+        fpath = d_dir / fname
+        if not fpath.exists():
+            continue
+        with fpath.open("r", encoding="utf-8", buffering=1024 * 1024) as fh:
+            fh.readline()
+            for line in fh:
+                if needle in line:
+                    rec = parse_csv_line(line, feed_start_epoch, interval_sec)
+                    if rec[2] == cell_id:
+                        raw_readings.append(rec)
 
     deduped = deduplicate_readings(raw_readings)
     series = sorted(deduped.values(), key=lambda r: r[1])
@@ -380,4 +505,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

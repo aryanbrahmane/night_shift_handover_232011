@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ..config import AppConfig, load_config
-from ..pipeline import ROOT_DIR, extract_cell_series, run_pipeline
+from ..pipeline import ROOT_DIR, apply_change_request, extract_cell_series, run_pipeline
 
 DATA_DIR = Path(os.environ.get("HANDOVER_DATA_DIR", str(ROOT_DIR)))
 OUTPUT_DIR = Path(os.environ.get("HANDOVER_OUTPUT_DIR", str(ROOT_DIR / "output")))
@@ -109,6 +109,7 @@ def create_app(
             "answers": res["answers"],
             "telemetry": res["telemetry"],
             "dictionary_finding": res.get("dictionary_finding", {}),
+            "change_request": res.get("change_request"),
             "vendors": res["vendors"],
             "clusters": res["clusters"],
             "hourly_trend": res["hourly_trend"],
@@ -248,6 +249,32 @@ def create_app(
         store.set_result(new_res)
         return {
             "answers": new_res["answers"],
+            "telemetry": new_res["telemetry"],
+            "config": new_res["config"],
+        }
+
+    @app.post("/api/apply-change")
+    def apply_change_endpoint(
+        min_incident_intervals: int = Query(default=3, ge=1, le=50),
+        late_filename: str = Query(default="kpi_late.csv"),
+    ) -> Dict[str, Any]:
+        late_path = data_dir / late_filename
+        if not late_path.exists():
+            raise HTTPException(
+                status_code=404,
+                detail=f"Late CSV '{late_filename}' not found in {data_dir}.",
+            )
+        new_res = apply_change_request(
+            late_csv_path=late_path,
+            min_incident_intervals=min_incident_intervals,
+            data_dir=data_dir,
+            output_dir=output_dir,
+            write_artifacts=True,
+        )
+        store.set_result(new_res)
+        return {
+            "answers": new_res["answers"],
+            "change_request": new_res.get("change_request"),
             "telemetry": new_res["telemetry"],
             "config": new_res["config"],
         }

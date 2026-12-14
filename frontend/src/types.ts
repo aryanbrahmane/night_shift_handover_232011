@@ -5,6 +5,28 @@ export interface Answers {
   A4_mean_prb_pct: number;
   A5_sleeping_cells: string;
   A5_sleeping_cells_list: string[];
+  A6_total_traffic_gb?: number;
+  A7_unplanned_incidents?: number;
+}
+
+export interface ChangeRequestSummary {
+  applied: boolean;
+  late_file: string;
+  late_rows_read: number;
+  gaps_filled: number;
+  replaced_higher_seq: number;
+  ignored_stale_seq: number;
+  affected_sites_count: number;
+  re_read_main_feed: boolean;
+  new_min_incident_intervals: number;
+  elapsed_seconds: number;
+  baseline_A2_traffic_gb: number;
+  baseline_A3_unplanned_incidents: number;
+  updated_clean_readings: number;
+  updated_traffic_gb: number;
+  updated_unplanned_incidents: number;
+  updated_mean_prb_pct: number;
+  updated_sleeping_cells: string;
 }
 
 export interface Telemetry {
@@ -105,6 +127,7 @@ export interface SummaryResponse {
   answers: Answers;
   telemetry: Telemetry;
   dictionary_finding: DictionaryFinding;
+  change_request?: ChangeRequestSummary | null;
   vendors: VendorBreakdown[];
   clusters: ClusterBreakdown[];
   hourly_trend: HourlyPoint[];

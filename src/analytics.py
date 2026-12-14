@@ -446,14 +446,15 @@ def detect_sleeping_cell(
     )
 
 
-def process_site_partition(
+def analyze_clean_partition(
     site_ids: List[str],
-    raw_lines_by_site: Dict[str, List[str]],
+    clean_by_site: Dict[str, Dict[Tuple[str, int], ReadingTuple]],
     cells_meta: Dict[str, CellMeta],
     maint_by_site: Dict[str, List[MaintenanceWindow]],
     config: AppConfig,
+    raw_rows_count: int = 0,
 ) -> Dict[str, object]:
-    """Worker-executable unit: parse, deduplicate, and analyze a partition of sites."""
+    """Run R3-R7, incident merging, and sleeping-cell detection on deduplicated site readings."""
     feed_start_dt = config.feed.start_dt
     feed_start_epoch = feed_start_dt.timestamp()
     interval_sec = config.feed.interval_seconds
@@ -465,7 +466,6 @@ def process_site_partition(
         cells_by_site[cm.site_id].append(cm)
 
     clean_readings_count = 0
-    raw_rows_count = 0
     total_bytes = 0
     counter_resets = 0
     prb_sum = 0.0
@@ -501,11 +501,7 @@ def process_site_partition(
     hourly_prb_cnt = [0] * (total_intervals // 12)
 
     for site_id in site_ids:
-        lines = raw_lines_by_site.get(site_id, [])
-        raw_rows_count += len(lines)
-
-        parsed = [parse_csv_line(ln, feed_start_epoch, interval_sec) for ln in lines]
-        deduped = deduplicate_readings(parsed)
+        deduped = clean_by_site.get(site_id, {})
         clean_readings_count += len(deduped)
 
         by_cell: Dict[str, List[ReadingTuple]] = defaultdict(list)
@@ -674,3 +670,36 @@ def process_site_partition(
         "hourly_prb_sum": hourly_prb_sum,
         "hourly_prb_cnt": hourly_prb_cnt,
     }
+
+
+def process_site_partition(
+    site_ids: List[str],
+    raw_lines_by_site: Dict[str, List[str]],
+    cells_meta: Dict[str, CellMeta],
+    maint_by_site: Dict[str, List[MaintenanceWindow]],
+    config: AppConfig,
+    include_clean_state: bool = False,
+) -> Dict[str, object]:
+    """Worker-executable unit: parse, deduplicate, and analyze a partition of sites."""
+    feed_start_epoch = config.feed.start_dt.timestamp()
+    interval_sec = config.feed.interval_seconds
+
+    raw_rows_count = 0
+    clean_by_site: Dict[str, Dict[Tuple[str, int], ReadingTuple]] = {}
+    for site_id in site_ids:
+        lines = raw_lines_by_site.get(site_id, [])
+        raw_rows_count += len(lines)
+        parsed = [parse_csv_line(ln, feed_start_epoch, interval_sec) for ln in lines]
+        clean_by_site[site_id] = deduplicate_readings(parsed)
+
+    result = analyze_clean_partition(
+        site_ids=site_ids,
+        clean_by_site=clean_by_site,
+        cells_meta=cells_meta,
+        maint_by_site=maint_by_site,
+        config=config,
+        raw_rows_count=raw_rows_count,
+    )
+    if include_clean_state:
+        result["clean_by_site"] = clean_by_site
+    return result

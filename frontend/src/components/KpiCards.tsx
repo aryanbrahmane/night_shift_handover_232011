@@ -22,7 +22,8 @@ interface KpiCardsProps {
 }
 
 export function KpiCards({ summary, onSelectTab, onInspectCell }: KpiCardsProps) {
-  const { answers, telemetry, dictionary_finding, vendors, clusters, hourly_trend } = summary;
+  const { answers, telemetry, dictionary_finding, change_request, vendors, clusters, hourly_trend } =
+    summary;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const copyValue = (key: string, val: string) => {
@@ -174,6 +175,79 @@ export function KpiCards({ summary, onSelectTab, onInspectCell }: KpiCardsProps)
           )}
         </button>
       </div>
+
+      {/* Change Request Post-Update Strip (A6 & A7) */}
+      {change_request?.applied && (
+        <section className="rounded-lg border border-emerald-500/30 bg-[#0d1412] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/20 pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-emerald-300">
+                  Change Request Applied
+                </span>
+                <span className="text-sm font-semibold text-white">
+                  Incremental Late Merge ({change_request.late_file}) + Incident Min {change_request.new_min_incident_intervals} Intervals
+                </span>
+              </div>
+              <p className="mt-1 font-mono text-[11px] text-slate-400">
+                Re-read kpi_5min.csv: <strong className="text-emerald-300">NO</strong> (checkpoint merge in{" "}
+                {change_request.elapsed_seconds}s) · {change_request.late_rows_read.toLocaleString()} late rows:{" "}
+                {change_request.gaps_filled.toLocaleString()} gaps filled,{" "}
+                {change_request.replaced_higher_seq.toLocaleString()} replaced (R1),{" "}
+                {change_request.ignored_stale_seq.toLocaleString()} ignored stale
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex items-center justify-between rounded border border-[#1d212b] bg-[#0f1117] px-4 py-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-[#1a1e29] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
+                    A6
+                  </span>
+                  <span className="text-xs text-slate-400">Total Traffic After Change</span>
+                </div>
+                <div className="mt-1.5 font-mono text-2xl font-semibold text-white">
+                  {answers.A6_total_traffic_gb?.toLocaleString()} GB
+                </div>
+                <div className="font-mono text-[11px] text-slate-500">
+                  Baseline A2: {change_request.baseline_A2_traffic_gb.toLocaleString()} GB
+                </div>
+              </div>
+              <button
+                onClick={() => copyValue("A6", String(answers.A6_total_traffic_gb ?? ""))}
+                className="rounded border border-[#252a36] bg-[#141720] p-2 text-slate-400 hover:text-white"
+              >
+                {copiedKey === "A6" ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between rounded border border-[#1d212b] bg-[#0f1117] px-4 py-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-[#1a1e29] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
+                    A7
+                  </span>
+                  <span className="text-xs text-slate-400">Unplanned Incidents After Change</span>
+                </div>
+                <div className="mt-1.5 font-mono text-2xl font-semibold text-red-400">
+                  {answers.A7_unplanned_incidents}
+                </div>
+                <div className="font-mono text-[11px] text-slate-500">
+                  Baseline A3: {change_request.baseline_A3_unplanned_incidents} (min {change_request.new_min_incident_intervals} down slots)
+                </div>
+              </div>
+              <button
+                onClick={() => copyValue("A7", String(answers.A7_unplanned_incidents ?? ""))}
+                className="rounded border border-[#252a36] bg-[#141720] p-2 text-slate-400 hover:text-white"
+              >
+                {copiedKey === "A7" ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Data Quality & Vendor Normalization Panel */}
       <section className="rounded-lg border border-[#1d212b] bg-[#0f1117]">
