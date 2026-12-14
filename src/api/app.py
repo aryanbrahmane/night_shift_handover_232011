@@ -59,11 +59,20 @@ class PipelineStore:
                 self._result = json.load(fh)
                 return self._result
         if (self.data_dir / "kpi_5min.csv").exists():
-            self._result = run_pipeline(
+            res = run_pipeline(
                 data_dir=self.data_dir,
                 output_dir=self.output_dir,
                 write_artifacts=True,
             )
+            if (self.data_dir / "kpi_late.csv").exists():
+                res = apply_change_request(
+                    late_csv_path=self.data_dir / "kpi_late.csv",
+                    min_incident_intervals=3,
+                    data_dir=self.data_dir,
+                    output_dir=self.output_dir,
+                    write_artifacts=True,
+                )
+            self._result = res
             return self._result
         raise HTTPException(
             status_code=503,
