@@ -1,0 +1,29 @@
+# Raw assessment datasets - NEVER commit
+*.csv
+!tests/fixtures/*.csv
+
+# Generated pipeline artifacts
+output/
+*.sqlite
+*.db
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+.npm/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
