@@ -61,6 +61,8 @@ class RulesConfig:
 class SleepingCellConfig:
     min_consecutive_intervals: int = 12
     min_day1_baseline_bytes: int = 10_000_000
+    watchlist_min_consecutive_intervals: int = 4
+    watchlist_min_day1_baseline_bytes: int = 1_000_000
     max_day2_traffic_bytes: int = 0
     require_available: bool = True
     ignore_decommissioned: bool = True
@@ -110,6 +112,8 @@ class AppConfig:
             "sleeping_cell": {
                 "min_consecutive_intervals": self.sleeping_cell.min_consecutive_intervals,
                 "min_day1_baseline_bytes": self.sleeping_cell.min_day1_baseline_bytes,
+                "watchlist_min_consecutive_intervals": self.sleeping_cell.watchlist_min_consecutive_intervals,
+                "watchlist_min_day1_baseline_bytes": self.sleeping_cell.watchlist_min_day1_baseline_bytes,
                 "max_day2_traffic_bytes": self.sleeping_cell.max_day2_traffic_bytes,
                 "require_available": self.sleeping_cell.require_available,
                 "ignore_decommissioned": self.sleeping_cell.ignore_decommissioned,

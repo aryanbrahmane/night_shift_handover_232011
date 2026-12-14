@@ -30,20 +30,6 @@ class MaintenanceWindow:
 
 
 @dataclass
-class RawReading:
-    ingest_seq: int
-    interval_idx: int
-    ts: str
-    cell_id: str
-    dl_bytes_total: int
-    prb_util: Optional[float]
-    rrc_conn: int
-    drop_calls: int
-    call_attempts: int
-    avail_sec: float
-
-
-@dataclass
 class CellStreak:
     cell_id: str
     site_id: str
@@ -65,6 +51,8 @@ class SiteIncident:
     end_idx: int  # exclusive interval index
     start_utc: str
     end_utc: str
+    start_ist: str
+    end_ist: str
     duration_minutes: int
     classification: str  # "planned" or "unplanned"
     ticket: Optional[str] = None
@@ -78,12 +66,17 @@ class SleepingCellReport:
     cluster: str
     vendor: str
     band_mhz: int
+    tier: str  # "confirmed" (in A5) or "watchlist" (borderline, excluded from A5)
     start_idx: int
     end_idx: int  # exclusive interval index
     start_utc: str
     end_utc: str
+    start_ist: str
+    end_ist: str
     duration_minutes: int
     sleep_intervals: int
+    window_min_avail_sec: float
+    window_avg_avail_sec: float
     day1_baseline_gb: float
     day1_window_avg_mb_per_5m: float
     day2_window_traffic_gb: float

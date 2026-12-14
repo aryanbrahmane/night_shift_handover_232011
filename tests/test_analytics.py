@@ -104,7 +104,9 @@ def test_r5_r6_site_overlap_merge_and_maintenance_full_containment() -> None:
     assert incidents[0].classification == "planned"
     assert incidents[0].cells == ["MH2000-1", "MH2000-2"]
     assert incidents[0].ticket == "CHG-1"
+    assert incidents[0].start_ist.endswith("IST")
     assert incidents[1].classification == "unplanned"
+    assert incidents[1].ticket is None
 
 
 def test_r7_vendor_prb_normalization_and_empty_skip() -> None:
@@ -120,7 +122,10 @@ def test_r7_vendor_prb_normalization_and_empty_skip() -> None:
     ]
     res = process_site_partition(["MH3000"], {"MH3000": lines}, cells, {}, cfg)
     assert res["prb_count"] == 2
+    assert res["empty_prb_count"] == 1
     assert abs(res["prb_sum"] - 100.0) < 1e-6
+    assert res["vendor_stats"]["CHARLIE"]["raw_prb_max"] == 0.60
+    assert res["vendor_stats"]["CHARLIE"]["norm_prb_max"] == 60.0
 
 
 def test_sleeping_cell_ignores_daily_quiet_and_flags_day2_anomaly() -> None:
@@ -140,7 +145,9 @@ def test_sleeping_cell_ignores_daily_quiet_and_flags_day2_anomaly() -> None:
 
     rep_sleep = detect_sleeping_cell(cm_sleep, by_idx_sleep, cfg)
     assert rep_sleep is not None
+    assert rep_sleep.tier == "confirmed"
     assert rep_sleep.sleep_intervals == 6
+    assert rep_sleep.window_avg_avail_sec == 300.0
 
     # Normally quiet cell: quiet at slots 10..15 BOTH Day 1 and Day 2 -> NOT sleeping
     by_idx_quiet = {}
@@ -151,3 +158,14 @@ def test_sleeping_cell_ignores_daily_quiet_and_flags_day2_anomaly() -> None:
 
     rep_quiet = detect_sleeping_cell(cm_quiet, by_idx_quiet, cfg)
     assert rep_quiet is None
+
+    # Borderline low-traffic short streak -> goes to watchlist, NOT confirmed
+    cm_watch = _make_cell("MH4000-3")
+    by_idx_watch = {}
+    for k in range(288):
+        by_idx_watch[k] = (2_000_000, 10.0, 2, 0, 3, 300.0)
+        vol_d2 = 0 if 10 <= k <= 13 else 2_000_000
+        by_idx_watch[288 + k] = (vol_d2, 2.0, 0, 0, 0, 300.0)
+    rep_watch = detect_sleeping_cell(cm_watch, by_idx_watch, cfg)
+    assert rep_watch is not None
+    assert rep_watch.tier == "watchlist"

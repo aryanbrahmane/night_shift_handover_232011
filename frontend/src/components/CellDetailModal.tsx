@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, Radio, X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import {
   CartesianGrid,
   ComposedChart,
@@ -60,79 +60,74 @@ export function CellDetailModal({ cellId, onClose }: CellDetailModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-slate-700 bg-[#0b1120] p-6 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-lg border border-[#252a36] bg-[#0f1117] p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
-              <Radio className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-mono text-lg font-bold text-white">{cellId}</h3>
-                {data && (
-                  <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
-                    {data.cell.vendor} · {data.cell.cluster} · {data.cell.band_mhz} MHz
-                  </span>
-                )}
-              </div>
+        <div className="flex items-start justify-between gap-4 border-b border-[#1d212b] pb-3.5">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h3 className="font-mono text-base font-semibold text-white">{cellId}</h3>
               {data && (
-                <p className="font-mono text-xs text-slate-400">
-                  Site {data.cell.site_id} · Status: {data.cell.status}
-                  {data.cell.decommissioned_at ? ` (decommissioned ${data.cell.decommissioned_at})` : ""}
-                </p>
+                <span className="rounded border border-[#252a36] bg-[#141720] px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                  {data.cell.vendor} · {data.cell.cluster} · {data.cell.band_mhz} MHz
+                </span>
               )}
             </div>
+            {data && (
+              <p className="mt-1 font-mono text-xs text-slate-400">
+                Site {data.cell.site_id} · Status: {data.cell.status}
+                {data.cell.decommissioned_at ? ` (decommissioned ${data.cell.decommissioned_at})` : ""}
+              </p>
+            )}
           </div>
 
           <button
             onClick={onClose}
-            className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-slate-400 hover:text-white"
+            className="rounded border border-[#252a36] bg-[#141720] p-1.5 text-slate-400 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {loading && (
-          <div className="flex items-center justify-center gap-2 py-20 text-sm text-slate-400">
-            <Loader2 className="h-5 w-5 animate-spin text-cyan-400" />
-            Streaming cell telemetry from feed...
+          <div className="flex items-center justify-center gap-2 py-20 text-xs text-slate-400">
+            <Loader2 className="h-4 w-4 animate-spin text-slate-300" />
+            Streaming cell telemetry...
           </div>
         )}
 
         {error && (
-          <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300">
+          <div className="mt-4 rounded border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">
             {error}
           </div>
         )}
 
         {data && !loading && (
-          <div className="mt-5 space-y-5">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border border-slate-800 bg-[#0f172a] p-3">
-                <div className="text-[11px] text-slate-400">Clean Intervals</div>
-                <div className="mt-1 font-mono text-lg font-bold text-white">
+          <div className="mt-4 space-y-5">
+            <div className="grid grid-cols-2 divide-y divide-[#1d212b] rounded border border-[#1d212b] bg-[#0b0d12] sm:grid-cols-4 sm:divide-y-0 sm:divide-x">
+              <div className="p-3">
+                <div className="text-[11px] text-slate-500">Clean Intervals</div>
+                <div className="mt-1 font-mono text-lg font-semibold text-white">
                   {data.clean_rows} / 576
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0f172a] p-3">
-                <div className="text-[11px] text-slate-400">48h Traffic</div>
-                <div className="mt-1 font-mono text-lg font-bold text-cyan-300">
+              <div className="p-3">
+                <div className="text-[11px] text-slate-500">48h Traffic</div>
+                <div className="mt-1 font-mono text-lg font-semibold text-sky-400">
                   {totalGb.toFixed(2)} GB
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0f172a] p-3">
-                <div className="text-[11px] text-slate-400">Down Intervals (avail=0)</div>
-                <div className="mt-1 font-mono text-lg font-bold text-rose-400">{downSlots}</div>
+              <div className="p-3">
+                <div className="text-[11px] text-slate-500">Down Intervals (avail=0)</div>
+                <div className="mt-1 font-mono text-lg font-semibold text-red-400">{downSlots}</div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0f172a] p-3">
-                <div className="text-[11px] text-slate-400">Counter Resets (R3)</div>
-                <div className="mt-1 font-mono text-lg font-bold text-amber-300">
+              <div className="p-3">
+                <div className="text-[11px] text-slate-500">Counter Resets (R3)</div>
+                <div className="mt-1 font-mono text-lg font-semibold text-amber-400">
                   {data.resets}
                 </div>
               </div>
@@ -142,31 +137,32 @@ export function CellDetailModal({ cellId, onClose }: CellDetailModalProps) {
               <div className="mb-2 text-xs font-medium text-slate-300">
                 48-Hour Traffic (MB/5m) &amp; PRB Utilisation (%)
               </div>
-              <div className="h-64 w-full">
+              <div className="h-60 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={chartPoints} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                    <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" vertical={false} />
+                  <ComposedChart data={chartPoints} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+                    <CartesianGrid stroke="#1d212b" strokeDasharray="2 2" vertical={false} />
                     <XAxis dataKey="label" stroke="#64748b" tick={{ fontSize: 10 }} interval={47} />
-                    <YAxis yAxisId="left" stroke="#22d3ee" tick={{ fontSize: 10 }} />
+                    <YAxis yAxisId="left" stroke="#64748b" tick={{ fontSize: 10 }} />
                     <YAxis
                       yAxisId="right"
                       orientation="right"
-                      stroke="#f59e0b"
+                      stroke="#64748b"
                       domain={[0, 100]}
                       tick={{ fontSize: 10 }}
                     />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "#0f172a",
-                        borderColor: "#334155",
-                        borderRadius: "10px",
+                        backgroundColor: "#0b0d12",
+                        borderColor: "#282e3d",
+                        borderRadius: "6px",
                         fontSize: "11px",
+                        fontFamily: "JetBrains Mono, monospace",
                       }}
                     />
                     <ReferenceLine
                       x={chartPoints.find((p) => p.interval_idx >= 288)?.label}
                       yAxisId="left"
-                      stroke="#8b5cf6"
+                      stroke="#64748b"
                       strokeDasharray="4 4"
                     />
                     <Line
@@ -174,8 +170,8 @@ export function CellDetailModal({ cellId, onClose }: CellDetailModalProps) {
                       type="monotone"
                       dataKey="traffic_mb"
                       name="Traffic (MB)"
-                      stroke="#22d3ee"
-                      strokeWidth={1.75}
+                      stroke="#38bdf8"
+                      strokeWidth={1.6}
                       dot={false}
                     />
                     <Line
@@ -184,7 +180,7 @@ export function CellDetailModal({ cellId, onClose }: CellDetailModalProps) {
                       dataKey="prb_pct"
                       name="PRB (%)"
                       stroke="#f59e0b"
-                      strokeWidth={1.5}
+                      strokeWidth={1.4}
                       dot={false}
                       connectNulls
                     />
@@ -199,17 +195,18 @@ export function CellDetailModal({ cellId, onClose }: CellDetailModalProps) {
               </div>
               <div className="h-44 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={chartPoints} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                    <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" vertical={false} />
+                  <ComposedChart data={chartPoints} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+                    <CartesianGrid stroke="#1d212b" strokeDasharray="2 2" vertical={false} />
                     <XAxis dataKey="label" stroke="#64748b" tick={{ fontSize: 10 }} interval={47} />
-                    <YAxis yAxisId="left" stroke="#10b981" domain={[0, 300]} tick={{ fontSize: 10 }} />
-                    <YAxis yAxisId="right" orientation="right" stroke="#a78bfa" tick={{ fontSize: 10 }} />
+                    <YAxis yAxisId="left" stroke="#64748b" domain={[0, 300]} tick={{ fontSize: 10 }} />
+                    <YAxis yAxisId="right" orientation="right" stroke="#64748b" tick={{ fontSize: 10 }} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "#0f172a",
-                        borderColor: "#334155",
-                        borderRadius: "10px",
+                        backgroundColor: "#0b0d12",
+                        borderColor: "#282e3d",
+                        borderRadius: "6px",
                         fontSize: "11px",
+                        fontFamily: "JetBrains Mono, monospace",
                       }}
                     />
                     <Line
@@ -217,8 +214,8 @@ export function CellDetailModal({ cellId, onClose }: CellDetailModalProps) {
                       type="stepAfter"
                       dataKey="avail_sec"
                       name="Avail (sec)"
-                      stroke="#10b981"
-                      strokeWidth={1.5}
+                      stroke="#22c55e"
+                      strokeWidth={1.4}
                       dot={false}
                     />
                     <Line
@@ -226,8 +223,8 @@ export function CellDetailModal({ cellId, onClose }: CellDetailModalProps) {
                       type="monotone"
                       dataKey="rrc_conn"
                       name="RRC Users"
-                      stroke="#a78bfa"
-                      strokeWidth={1.5}
+                      stroke="#a855f7"
+                      strokeWidth={1.4}
                       dot={false}
                     />
                   </ComposedChart>

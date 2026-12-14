@@ -108,6 +108,7 @@ def create_app(
         return {
             "answers": res["answers"],
             "telemetry": res["telemetry"],
+            "dictionary_finding": res.get("dictionary_finding", {}),
             "vendors": res["vendors"],
             "clusters": res["clusters"],
             "hourly_trend": res["hourly_trend"],
@@ -148,9 +149,12 @@ def create_app(
     @app.get("/api/sleeping")
     def get_sleeping_cells() -> Dict[str, Any]:
         res = store.get()
+        watchlist = res.get("watchlist_cells", [])
         return {
             "count": len(res["sleeping_cells"]),
             "sleeping_cells": res["sleeping_cells"],
+            "watchlist_count": len(watchlist),
+            "watchlist_cells": watchlist,
         }
 
     @app.get("/api/heatmap")

@@ -11,13 +11,17 @@ export interface Telemetry {
   raw_rows: number;
   duplicate_rows_dropped: number;
   clean_readings: number;
+  retention_pct: number;
   total_bytes: number;
   counter_resets: number;
   prb_samples: number;
+  empty_prb_count: number;
+  decommissioned_cells: number;
   total_incidents: number;
   planned_incidents: number;
   unplanned_incidents: number;
   sleeping_cells_count: number;
+  watchlist_cells_count: number;
   total_cells: number;
   total_sites: number;
   workers: number;
@@ -25,12 +29,26 @@ export interface Telemetry {
   rows_per_second: number;
 }
 
+export interface DictionaryFinding {
+  banner: string;
+  dictionary_claim: string;
+  observed_reality: string;
+  action_taken: string;
+}
+
 export interface VendorBreakdown {
   vendor: string;
+  scale_factor: number;
   traffic_gb: number;
-  mean_prb_pct: number;
   clean_rows: number;
+  empty_prb_count: number;
   down_intervals: number;
+  raw_prb_min: number | null;
+  raw_prb_max: number | null;
+  raw_prb_mean: number | null;
+  norm_prb_min: number | null;
+  norm_prb_max: number | null;
+  mean_prb_pct: number;
 }
 
 export interface ClusterBreakdown {
@@ -75,6 +93,8 @@ export interface PipelineConfig {
   sleeping_cell: {
     min_consecutive_intervals: number;
     min_day1_baseline_bytes: number;
+    watchlist_min_consecutive_intervals: number;
+    watchlist_min_day1_baseline_bytes: number;
     max_day2_traffic_bytes: number;
     require_available: boolean;
     ignore_decommissioned: boolean;
@@ -84,6 +104,7 @@ export interface PipelineConfig {
 export interface SummaryResponse {
   answers: Answers;
   telemetry: Telemetry;
+  dictionary_finding: DictionaryFinding;
   vendors: VendorBreakdown[];
   clusters: ClusterBreakdown[];
   hourly_trend: HourlyPoint[];
@@ -100,6 +121,8 @@ export interface SiteIncident {
   end_idx: number;
   start_utc: string;
   end_utc: string;
+  start_ist: string;
+  end_ist: string;
   duration_minutes: number;
   classification: "planned" | "unplanned";
   ticket: string | null;
@@ -131,6 +154,7 @@ export interface SleepingSeriesPoint {
   d2_prb: number | null;
   d1_rrc: number | null;
   d2_rrc: number | null;
+  d2_avail: number | null;
   in_sleep_window: boolean;
 }
 
@@ -140,12 +164,17 @@ export interface SleepingCellReport {
   cluster: string;
   vendor: string;
   band_mhz: number;
+  tier: "confirmed" | "watchlist";
   start_idx: number;
   end_idx: number;
   start_utc: string;
   end_utc: string;
+  start_ist: string;
+  end_ist: string;
   duration_minutes: number;
   sleep_intervals: number;
+  window_min_avail_sec: number;
+  window_avg_avail_sec: number;
   day1_baseline_gb: number;
   day1_window_avg_mb_per_5m: number;
   day2_window_traffic_gb: number;
@@ -162,6 +191,8 @@ export interface SleepingCellReport {
 export interface SleepingResponse {
   count: number;
   sleeping_cells: SleepingCellReport[];
+  watchlist_count: number;
+  watchlist_cells: SleepingCellReport[];
 }
 
 export interface CellSummary {

@@ -50,11 +50,17 @@ def test_api_endpoints_and_recompute(tmp_path: Path) -> None:
     r_summary = client.get("/api/summary")
     assert r_summary.status_code == 200
     assert r_summary.json()["answers"]["A3_unplanned_incidents"] == 1
+    assert "dictionary_finding" in r_summary.json()
 
     r_inc = client.get("/api/incidents", params={"classification": "unplanned"})
     assert r_inc.status_code == 200
     assert r_inc.json()["count"] == 1
     assert r_inc.json()["incidents"][0]["site_id"] == "MH9001"
+    assert r_inc.json()["incidents"][0]["start_ist"].endswith("IST")
+
+    r_slp = client.get("/api/sleeping")
+    assert r_slp.status_code == 200
+    assert "watchlist_cells" in r_slp.json()
 
     r_cells = client.get("/api/cells", params={"only_incidents": True})
     assert r_cells.status_code == 200

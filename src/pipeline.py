@@ -33,6 +33,7 @@ def aggregate_worker_results(
     gb_div = config.rules.gb_divisor
     feed_start_dt = config.feed.start_dt
     interval_sec = config.feed.interval_seconds
+    prb_scales = config.rules.vendor_prb_scale
 
     raw_rows = 0
     clean_readings = 0
@@ -40,11 +41,12 @@ def aggregate_worker_results(
     counter_resets = 0
     prb_sum = 0.0
     prb_count = 0
+    empty_prb_count = 0
 
     vendor_agg: Dict[str, Dict[str, float]] = {}
     cluster_agg: Dict[str, Dict[str, float]] = {}
     incidents: List[SiteIncident] = []
-    sleeping_cells: List[SleepingCellReport] = []
+    all_sleeping: List[SleepingCellReport] = []
     cell_summaries: Dict[str, Dict[str, Any]] = {}
     heatmap_rows: Dict[str, List[int]] = {}
 
@@ -60,13 +62,31 @@ def aggregate_worker_results(
         counter_resets += wr["counter_resets"]
         prb_sum += wr["prb_sum"]
         prb_count += wr["prb_count"]
+        empty_prb_count += wr.get("empty_prb_count", 0)
 
         for v, vs in wr["vendor_stats"].items():
             cur = vendor_agg.setdefault(
-                v, {"bytes": 0, "prb_sum": 0.0, "prb_count": 0, "clean_rows": 0, "down_intervals": 0}
+                v,
+                {
+                    "bytes": 0,
+                    "raw_prb_sum": 0.0,
+                    "raw_prb_min": float("inf"),
+                    "raw_prb_max": float("-inf"),
+                    "prb_sum": 0.0,
+                    "norm_prb_min": float("inf"),
+                    "norm_prb_max": float("-inf"),
+                    "prb_count": 0,
+                    "empty_prb_count": 0,
+                    "clean_rows": 0,
+                    "down_intervals": 0,
+                },
             )
-            for k in cur:
+            for k in ("bytes", "raw_prb_sum", "prb_sum", "prb_count", "empty_prb_count", "clean_rows", "down_intervals"):
                 cur[k] += vs[k]
+            cur["raw_prb_min"] = min(cur["raw_prb_min"], vs["raw_prb_min"])
+            cur["raw_prb_max"] = max(cur["raw_prb_max"], vs["raw_prb_max"])
+            cur["norm_prb_min"] = min(cur["norm_prb_min"], vs["norm_prb_min"])
+            cur["norm_prb_max"] = max(cur["norm_prb_max"], vs["norm_prb_max"])
 
         for c, cs in wr["cluster_stats"].items():
             cur = cluster_agg.setdefault(
@@ -76,7 +96,7 @@ def aggregate_worker_results(
                 cur[k] += cs[k]
 
         incidents.extend(wr["incidents"])
-        sleeping_cells.extend(wr["sleeping_cells"])
+        all_sleeping.extend(wr["sleeping_cells"])
         cell_summaries.update(wr["cell_summaries"])
         heatmap_rows.update(wr["heatmap_rows"])
 
@@ -86,24 +106,41 @@ def aggregate_worker_results(
             hourly_prb_cnt[h] += wr["hourly_prb_cnt"][h]
 
     incidents.sort(key=lambda inc: (inc.start_idx, inc.site_id))
-    sleeping_cells.sort(key=lambda sc: sc.cell_id)
+
+    confirmed_sleeping = sorted(
+        [s for s in all_sleeping if s.tier == "confirmed"],
+        key=lambda sc: (-sc.confidence, sc.cell_id),
+    )
+    watchlist_sleeping = sorted(
+        [s for s in all_sleeping if s.tier == "watchlist"],
+        key=lambda sc: (-sc.confidence, sc.cell_id),
+    )
 
     planned_count = sum(1 for i in incidents if i.classification == "planned")
     unplanned_count = sum(1 for i in incidents if i.classification == "unplanned")
     total_traffic_gb = round(total_bytes / gb_div, 2)
     mean_prb_pct = round(prb_sum / prb_count, 2) if prb_count else 0.0
-    sleeping_cell_ids = [sc.cell_id for sc in sleeping_cells]
+    sleeping_cell_ids = sorted(sc.cell_id for sc in confirmed_sleeping)
 
-    vendors_breakdown = [
-        {
-            "vendor": v,
-            "traffic_gb": round(s["bytes"] / gb_div, 2),
-            "mean_prb_pct": round(s["prb_sum"] / s["prb_count"], 2) if s["prb_count"] else 0.0,
-            "clean_rows": int(s["clean_rows"]),
-            "down_intervals": int(s["down_intervals"]),
-        }
-        for v, s in sorted(vendor_agg.items())
-    ]
+    vendors_breakdown = []
+    for v, s in sorted(vendor_agg.items()):
+        cnt = s["prb_count"]
+        vendors_breakdown.append(
+            {
+                "vendor": v,
+                "scale_factor": prb_scales.get(v, 1.0),
+                "traffic_gb": round(s["bytes"] / gb_div, 2),
+                "clean_rows": int(s["clean_rows"]),
+                "empty_prb_count": int(s["empty_prb_count"]),
+                "down_intervals": int(s["down_intervals"]),
+                "raw_prb_min": round(s["raw_prb_min"], 4) if cnt else None,
+                "raw_prb_max": round(s["raw_prb_max"], 4) if cnt else None,
+                "raw_prb_mean": round(s["raw_prb_sum"] / cnt, 4) if cnt else None,
+                "norm_prb_min": round(s["norm_prb_min"], 2) if cnt else None,
+                "norm_prb_max": round(s["norm_prb_max"], 2) if cnt else None,
+                "mean_prb_pct": round(s["prb_sum"] / cnt, 2) if cnt else 0.0,
+            }
+        )
 
     clusters_breakdown = [
         {
@@ -130,6 +167,7 @@ def aggregate_worker_results(
 
     ordered_cell_ids = sorted(cell_summaries.keys())
     heatmap_matrix = [heatmap_rows[cid] for cid in ordered_cell_ids]
+    decomm_count = sum(1 for c in cell_summaries.values() if c["status"] == "decommissioned")
 
     return {
         "answers": {
@@ -144,24 +182,39 @@ def aggregate_worker_results(
             "raw_rows": raw_rows,
             "duplicate_rows_dropped": raw_rows - clean_readings,
             "clean_readings": clean_readings,
+            "retention_pct": round((clean_readings / raw_rows) * 100, 2) if raw_rows else 0.0,
             "total_bytes": total_bytes,
             "counter_resets": counter_resets,
             "prb_samples": prb_count,
+            "empty_prb_count": empty_prb_count,
+            "decommissioned_cells": decomm_count,
             "total_incidents": len(incidents),
             "planned_incidents": planned_count,
             "unplanned_incidents": unplanned_count,
-            "sleeping_cells_count": len(sleeping_cells),
+            "sleeping_cells_count": len(confirmed_sleeping),
+            "watchlist_cells_count": len(watchlist_sleeping),
             "total_cells": len(ordered_cell_ids),
             "total_sites": len({cs["site_id"] for cs in cell_summaries.values()}),
             "workers": ingestion_out["workers"],
             "elapsed_seconds": ingestion_out["elapsed_seconds"],
             "rows_per_second": ingestion_out["rows_per_second"],
         },
+        "dictionary_finding": {
+            "banner": (
+                "Dictionary says ALPHA & CHARLIE send percentage (0-100) and BRAVO sends ratio (0-1); "
+                "data shows ALPHA & BRAVO send percentage (0-99.5) and CHARLIE sends ratio (0-0.995) "
+                "— we normalized CHARLIE x100."
+            ),
+            "dictionary_claim": "ALPHA and CHARLIE send a percentage (0-100); BRAVO sends a ratio from 0 to 1.",
+            "observed_reality": "ALPHA and BRAVO send percentages (0-99.5, mean ~42.0%); CHARLIE sends a 0-1 ratio (0-0.995, mean ~0.422).",
+            "action_taken": "Applied vendor_prb_scale = {ALPHA: 1.0, BRAVO: 1.0, CHARLIE: 100.0}.",
+        },
         "vendors": vendors_breakdown,
         "clusters": clusters_breakdown,
         "hourly_trend": hourly_trend,
         "incidents": [asdict(i) for i in incidents],
-        "sleeping_cells": [asdict(sc) for sc in sleeping_cells],
+        "sleeping_cells": [asdict(sc) for sc in confirmed_sleeping],
+        "watchlist_cells": [asdict(sc) for sc in watchlist_sleeping],
         "cells": [cell_summaries[cid] for cid in ordered_cell_ids],
         "heatmap": {
             "cell_ids": ordered_cell_ids,
@@ -200,7 +253,6 @@ def run_pipeline(
     )
     result = aggregate_worker_results(ingestion_out, cfg)
 
-    # Include maintenance windows metadata for the Console
     result["maintenance_windows"] = [
         {
             "ticket": mw.ticket,
@@ -290,14 +342,15 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, default=ROOT_DIR / "output")
     parser.add_argument("--config", type=Path, default=None)
     parser.add_argument("--workers", type=int, default=None)
-    parser.add_argument("--benchmark", action="store_true", help="Benchmark 1 vs 4 workers")
+    parser.add_argument("--benchmark", action="store_true", help="Benchmark 1, 2, and 4 workers")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
 
     if args.benchmark:
         print("=== Streaming Pipeline Throughput Benchmark ===")
-        for w in (1, 4):
+        last_res = None
+        for w in (1, 2, 4):
             res = run_pipeline(
                 data_dir=args.data_dir,
                 output_dir=args.output_dir,
@@ -305,13 +358,15 @@ def main() -> None:
                 num_workers=w,
                 write_artifacts=(w == 4),
             )
+            last_res = res
             t = res["telemetry"]
             print(
                 f"  workers={w}: {t['raw_rows']} rows in {t['elapsed_seconds']}s "
                 f"-> {t['rows_per_second']} rows/sec"
             )
-        print("\nAnswers:")
-        print(json.dumps(res["answers"], indent=2))
+        if last_res:
+            print("\nAnswers:")
+            print(json.dumps(last_res["answers"], indent=2))
     else:
         res = run_pipeline(
             data_dir=args.data_dir,
@@ -325,3 +380,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

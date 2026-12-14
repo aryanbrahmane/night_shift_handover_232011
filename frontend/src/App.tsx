@@ -58,10 +58,10 @@ export function App() {
 
   if (loading && !summary) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#060911] text-slate-300">
-        <Loader2 className="h-8 w-8 animate-spin text-cyan-400" />
-        <p className="font-mono text-xs text-slate-400">
-          Loading Night Shift Handover NOC Console...
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#08090c] text-slate-300">
+        <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+        <p className="font-mono text-xs text-slate-500">
+          Initializing Night Shift Handover Console...
         </p>
       </div>
     );
@@ -69,13 +69,13 @@ export function App() {
 
   if (error || !summary || !incidents || !sleeping || !heatmap) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#060911] p-6">
-        <div className="max-w-lg rounded-2xl border border-rose-500/30 bg-[#0b1120] p-6 text-sm text-rose-200">
-          <h2 className="font-semibold text-rose-400">Console Initialization Error</h2>
+      <div className="flex min-h-screen items-center justify-center bg-[#08090c] p-6">
+        <div className="max-w-lg rounded-lg border border-red-500/30 bg-[#0f1117] p-5 text-sm text-red-200">
+          <h2 className="font-semibold text-red-400">Console Initialization Error</h2>
           <p className="mt-2 font-mono text-xs">{error ?? "Missing API response"}</p>
           <button
             onClick={() => void loadAll()}
-            className="mt-4 rounded-lg bg-rose-500/20 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/30"
+            className="mt-4 rounded border border-red-500/30 bg-red-500/15 px-3 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25"
           >
             Retry Connection
           </button>
@@ -85,7 +85,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#060911] text-slate-100">
+    <div className="min-h-screen bg-[#08090c] text-slate-100">
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -93,7 +93,7 @@ export function App() {
         onOpenRules={() => setRuleDrawerOpen(true)}
       />
 
-      <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6">
         {activeTab === "overview" && (
           <KpiCards
             summary={summary}

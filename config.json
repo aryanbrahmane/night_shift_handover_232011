@@ -29,6 +29,8 @@
   "sleeping_cell": {
     "min_consecutive_intervals": 12,
     "min_day1_baseline_bytes": 10000000,
+    "watchlist_min_consecutive_intervals": 4,
+    "watchlist_min_day1_baseline_bytes": 1000000,
     "max_day2_traffic_bytes": 0,
     "require_available": true,
     "ignore_decommissioned": true
