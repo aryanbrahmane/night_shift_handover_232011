@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -43,41 +45,49 @@ class UploadDatasetRequest(BaseModel):
 
 
 class PipelineStore:
-    """In-memory cache of the latest pipeline result with lazy initialization."""
+    """Thread-safe in-memory cache of the latest pipeline result with lazy initialization."""
 
     def __init__(self, data_dir: Path = DATA_DIR, output_dir: Path = OUTPUT_DIR) -> None:
         self.data_dir = data_dir
         self.output_dir = output_dir
         self._result: Optional[Dict[str, Any]] = None
+        self._lock = threading.Lock()
 
     def get(self) -> Dict[str, Any]:
         if self._result is not None:
             return self._result
-        artifact = self.output_dir / "pipeline_result.json"
-        if artifact.exists():
-            with artifact.open("r", encoding="utf-8") as fh:
-                self._result = json.load(fh)
+        with self._lock:
+            if self._result is not None:
                 return self._result
-        if (self.data_dir / "kpi_5min.csv").exists():
-            res = run_pipeline(
-                data_dir=self.data_dir,
-                output_dir=self.output_dir,
-                write_artifacts=True,
-            )
-            if (self.data_dir / "kpi_late.csv").exists():
-                res = apply_change_request(
-                    late_csv_path=self.data_dir / "kpi_late.csv",
-                    min_incident_intervals=3,
+            artifact = self.output_dir / "pipeline_result.json"
+            if artifact.exists():
+                with artifact.open("r", encoding="utf-8") as fh:
+                    self._result = json.load(fh)
+                    return self._result
+            if (self.data_dir / "kpi_5min.csv").exists():
+                # On memory-constrained PaaS (e.g. Render 512MB), use 1 worker to avoid OOM
+                workers = 1 if os.environ.get("RENDER") else None
+                res = run_pipeline(
                     data_dir=self.data_dir,
                     output_dir=self.output_dir,
+                    num_workers=workers,
                     write_artifacts=True,
                 )
-            self._result = res
-            return self._result
-        raise HTTPException(
-            status_code=503,
-            detail="Pipeline artifacts not found and kpi_5min.csv is unavailable.",
-        )
+                if (self.data_dir / "kpi_late.csv").exists():
+                    res = apply_change_request(
+                        late_csv_path=self.data_dir / "kpi_late.csv",
+                        min_incident_intervals=3,
+                        data_dir=self.data_dir,
+                        output_dir=self.output_dir,
+                        write_artifacts=True,
+                    )
+                self._result = res
+                gc.collect()
+                return self._result
+            raise HTTPException(
+                status_code=503,
+                detail="Pipeline artifacts not found and kpi_5min.csv is unavailable.",
+            )
 
     def set_result(self, res: Dict[str, Any]) -> None:
         self._result = res

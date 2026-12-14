@@ -3,7 +3,7 @@ services:
     name: night-shift-handover-noc
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt && npm --prefix frontend install && npm --prefix frontend run build
+    buildCommand: pip install -r requirements.txt && npm --prefix frontend install && npm --prefix frontend run build && python run.py --skip-frontend --workers 2 && python apply_change.py
     startCommand: uvicorn src.api.app:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: PYTHON_VERSION
